@@ -15,6 +15,7 @@ public class ActionService : IActionService
     private const string BetAmountMustBeTargetContribution = "Bet amount must be a positive target contribution that increases the player's current contribution.";
     private const string RaiseAmountMustBeTargetContribution = "Raise amount must be a target contribution greater than the current bet and the player's current contribution.";
     private const string ActionAmountExceedsPlayerChips = "Action amount exceeds the player's available chips.";
+    private const string OpeningBetBelowStartingBet = "Opening bet must be at least the starting bet; go all-in if you cannot cover it.";
 
     public void ExecuteAction(Round round, Player player, Actions.GameAction action)
     {
@@ -44,6 +45,7 @@ public class ActionService : IActionService
                     throw new ArgumentException(BetAmountMustBeTargetContribution);
                 if (action.Amount - currentContribution > player.Chips)
                     throw new ArgumentException(ActionAmountExceedsPlayerChips);
+                ValidateOpeningMinimum(round, action);
                 break;
 
             case PokerTypeAction.Raise:
@@ -51,6 +53,7 @@ public class ActionService : IActionService
                     throw new ArgumentException(RaiseAmountMustBeTargetContribution);
                 if (action.Amount - currentContribution > player.Chips)
                     throw new ArgumentException(ActionAmountExceedsPlayerChips);
+                ValidateOpeningMinimum(round, action);
                 break;
 
             case PokerTypeAction.Call:
@@ -61,6 +64,13 @@ public class ActionService : IActionService
                     throw new ArgumentException(AmountlessActionMustHaveZeroAmount);
                 break;
         }
+    }
+
+    private static void ValidateOpeningMinimum(Round round, Actions.GameAction action)
+    {
+        // An opening bet (no current bet yet) must reach the round's starting bet.
+        if (round.CurrentBet == 0 && action.Amount < round.StartingBet)
+            throw new ArgumentException(OpeningBetBelowStartingBet);
     }
 
     private static IPlayerCommand CreateCommand(Player player, Actions.GameAction action) => action.TypeAction switch
