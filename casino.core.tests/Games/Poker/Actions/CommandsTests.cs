@@ -349,4 +349,87 @@ public class CommandsTests
 
         Assert.AreEqual("Action amount exceeds the player's available chips.", ex.Message);
     }
+
+    [TestMethod]
+    [DataRow(PokerTypeAction.Bet)]
+    [DataRow(PokerTypeAction.Raise)]
+    public void ActionService_WhenOpeningBetIsBelowStartingBet_ShouldReject(PokerTypeAction typeAction)
+    {
+        var player = new HumanPlayer("Ivy", 100);
+        var round = new Round(new List<Player> { player }, new FakeDeck(CreateSimpleCards()), 0);
+        var service = new ActionService();
+
+        var ex = Assert.Throws<ArgumentException>(() =>
+            service.ExecuteAction(round, player, new GameAction(typeAction, 5)));
+
+        Assert.AreEqual("Opening bet must be at least the starting bet; go all-in if you cannot cover it.", ex.Message);
+        Assert.AreEqual(100, player.Chips);
+        Assert.AreEqual(0, round.CurrentBet);
+    }
+
+    [TestMethod]
+    [DataRow(10)]
+    [DataRow(25)]
+    public void ActionService_WhenOpeningBetIsAtLeastStartingBet_ShouldAccept(int amount)
+    {
+        var player = new HumanPlayer("Ivy", 100);
+        var round = new Round(new List<Player> { player }, new FakeDeck(CreateSimpleCards()), 0);
+        var service = new ActionService();
+
+        service.ExecuteAction(round, player, new GameAction(PokerTypeAction.Bet, amount));
+
+        Assert.AreEqual(amount, round.CurrentBet);
+        Assert.AreEqual(100 - amount, player.Chips);
+    }
+
+    [TestMethod]
+    public void ActionService_AfterFiveRounds_ShouldEnforceDoubledStartingBet()
+    {
+        var player = new HumanPlayer("Ivy", 100);
+        var previousRound = new Round(new List<Player> { player }, new FakeDeck(CreateSimpleCards()), 4);
+        previousRound.EndGame();
+        player.Reset();
+        var round = new Round(new List<Player> { player }, new FakeDeck(CreateSimpleCards()), previousRound.NumberOfRoundsPlayed)
+        {
+            StartingBet = previousRound.StartingBet
+        };
+        var service = new ActionService();
+
+        Assert.AreEqual(20, round.StartingBet);
+        Assert.Throws<ArgumentException>(() =>
+            service.ExecuteAction(round, player, new GameAction(PokerTypeAction.Bet, 10)));
+
+        service.ExecuteAction(round, player, new GameAction(PokerTypeAction.Bet, 20));
+
+        Assert.AreEqual(20, round.CurrentBet);
+    }
+
+    [TestMethod]
+    public void ActionService_WhenStackCannotCoverStartingBet_ShouldOnlyAllowAllIn()
+    {
+        var player = new HumanPlayer("Ivy", 5);
+        var round = new Round(new List<Player> { player }, new FakeDeck(CreateSimpleCards()), 0);
+        var service = new ActionService();
+
+        Assert.Throws<InvalidOperationException>(() =>
+            service.ExecuteAction(round, player, new GameAction(PokerTypeAction.Bet, 5)));
+
+        service.ExecuteAction(round, player, new GameAction(PokerTypeAction.AllIn));
+
+        Assert.AreEqual(0, player.Chips);
+        Assert.AreEqual(5, round.GetBetFor(player));
+    }
+
+    [TestMethod]
+    public void GetAvailableActions_AfterFlopWhenStackCannotCoverStartingBet_ShouldNotOfferBetOrRaise()
+    {
+        var player = new HumanPlayer("Ivy", 100);
+        var round = new Round(new List<Player> { player }, new FakeDeck(CreateSimpleCards()), 0);
+        round.AdvancePhase();
+        player.Chips = 5;
+
+        var actions = round.GetAvailableActions(player).ToList();
+
+        CollectionAssert.AreEqual(new[] { PokerTypeAction.Fold, PokerTypeAction.Check, PokerTypeAction.AllIn }, actions);
+    }
 }

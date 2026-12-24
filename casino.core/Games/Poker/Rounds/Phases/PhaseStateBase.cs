@@ -83,12 +83,15 @@ public abstract class PhaseStateBase : IPhaseState
             PokerTypeAction.Check
         };
 
-        if (context.CurrentBet == 0)
+        // Opening a bet requires covering the starting bet; otherwise only all-in remains.
+        var canOpen = context.CurrentBet == 0 && player.Chips + state.PlayerBet > context.StartingBet;
+
+        if (canOpen)
         {
             actions.Add(PokerTypeAction.Bet);
         }
 
-        if (player.Chips > 0 && (context.CurrentBet == 0 || player.Chips + state.PlayerBet > context.CurrentBet))
+        if (canOpen || (context.CurrentBet > 0 && player.Chips + state.PlayerBet > context.CurrentBet))
         {
             actions.Add(PokerTypeAction.Raise);
         }
